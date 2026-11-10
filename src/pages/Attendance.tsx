@@ -833,47 +833,64 @@ export default function Attendance() {
             ...(gpsCoords ? { gps: gpsCoords } : {})
           },
           p_ip_address: clientIP,
-          p_device_info: { userAgent: navigator.userAgent }
+          p_device_info: { userAgent: navigator.userAgent },
+          p_status: statusToSet,
+          p_location_id: gpsCoords?.location_id || null
         });
         if (!rpcErr && rpcRes && rpcRes.success) {
           rpcSucceeded = true;
-          // If a custom status was calculated by client policies (late / absent / half_day) or location_id set, apply it
-          const updates: any = {};
-          if (statusToSet !== 'present') updates.status = statusToSet;
-          if (gpsCoords?.location_id) updates.location_id = gpsCoords.location_id;
-          if (Object.keys(updates).length > 0) {
-            await supabase.from('attendance').update(updates).eq('id', rpcRes.id);
-          }
         } else if (rpcRes && !rpcRes.success) {
           throw new Error(rpcRes.error || 'Server rejected clock-in');
+        } else if (rpcErr) {
+          throw new Error(rpcErr.message || 'Server rejected clock-in');
         }
       } catch (err: any) {
         if (err.message && (err.message.includes('Already clocked in') || err.message.includes('Forbidden') || err.message.includes('Late login is not allowed'))) {
           throw err;
         }
-        console.warn('RPC record_clock_in unavailable or errored, falling back to direct insert:', err);
+        console.warn('RPC record_clock_in unavailable or errored, falling back to direct insert/update:', err);
       }
 
-      // 2. Resilient fallback to direct insert if RPC failed
+      // 2. Resilient fallback to direct insert/update if RPC failed
       if (!rpcSucceeded) {
-        const { error } = await supabase
-          .from('attendance')
-          .insert([{
-            employee_id: employee.id,
-            company_id: employee.company_id,
-            date: shiftDateStr,
-            clock_in: clockInTime.toISOString(),
-            status: statusToSet as any,
-            clock_in_ip: clientIP,
-            clock_in_location: {
-              work_type: workType,
-              ip_address: clientIP || 'unknown',
-              ...(gpsCoords ? { gps: gpsCoords } : {})
-            },
-            location_id: gpsCoords?.location_id || null
-          }]);
+        if (todayRecord?.id && !todayRecord?.clock_in) {
+          // If a placeholder/absent record already exists for today, update it instead of duplicate insert
+          const { error } = await supabase
+            .from('attendance')
+            .update({
+              clock_in: clockInTime.toISOString(),
+              status: statusToSet as any,
+              clock_in_ip: clientIP,
+              clock_in_location: {
+                work_type: workType,
+                ip_address: clientIP || 'unknown',
+                ...(gpsCoords ? { gps: gpsCoords } : {})
+              },
+              location_id: gpsCoords?.location_id || null
+            })
+            .eq('id', todayRecord.id);
 
-        if (error) throw error;
+          if (error) throw error;
+        } else {
+          const { error } = await supabase
+            .from('attendance')
+            .insert([{
+              employee_id: employee.id,
+              company_id: employee.company_id,
+              date: shiftDateStr,
+              clock_in: clockInTime.toISOString(),
+              status: statusToSet as any,
+              clock_in_ip: clientIP,
+              clock_in_location: {
+                work_type: workType,
+                ip_address: clientIP || 'unknown',
+                ...(gpsCoords ? { gps: gpsCoords } : {})
+              },
+              location_id: gpsCoords?.location_id || null
+            }]);
+
+          if (error) throw error;
+        }
       }
       if (isLate) toast.warning(`You clocked in late. Shift starts at ${shiftStartStr.substring(0, 5)}.`);
     },
@@ -1083,20 +1100,17 @@ export default function Attendance() {
             work_type: workTypeUsed,
             ip_address: clientIP || 'unknown',
             ...(gpsCoords ? { gps: gpsCoords } : {})
-          }
+          },
+          p_location_id: gpsCoords?.location_id || todayRecord.location_id || null,
+          p_status: statusToSet
         });
         if (!rpcErr && rpcRes && rpcRes.success) {
           rpcSucceeded = true;
           rpcBreakMins = rpcRes.break_minutes ?? finalBreakMinutes;
-          // Apply custom status or location_id if needed
-          const updates: any = {};
-          if (statusToSet !== 'present') updates.status = statusToSet;
-          if (gpsCoords?.location_id || todayRecord.location_id) updates.location_id = gpsCoords?.location_id || todayRecord.location_id;
-          if (Object.keys(updates).length > 0) {
-            await supabase.from('attendance').update(updates).eq('id', todayRecord.id);
-          }
         } else if (rpcRes && !rpcRes.success) {
           throw new Error(rpcRes.error || 'Server rejected clock-out');
+        } else if (rpcErr) {
+          throw new Error(rpcErr.message || 'Server rejected clock-out');
         }
       } catch (err: any) {
         if (err.message && (err.message.includes('Already clocked out') || err.message.includes('Forbidden'))) {
