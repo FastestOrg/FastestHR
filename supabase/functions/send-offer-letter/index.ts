@@ -70,6 +70,50 @@ function getPublicAppUrl(
   return 'https://fastesthr.com';
 }
 
+function extractGoogleDriveFileId(rawPath: string): string | null {
+  const trimmed = rawPath.trim();
+  if (trimmed.startsWith('gdrive:')) {
+    const id = trimmed.slice('gdrive:'.length).trim();
+    return id || null;
+  }
+  const fileMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (fileMatch?.[1]) return fileMatch[1];
+  const queryMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (queryMatch?.[1]) return queryMatch[1];
+  return null;
+}
+
+function normalizeOfferStoragePath(rawPath: string, companyId: string): string {
+  let candidate = rawPath.trim();
+
+  // Extract relative object key if a full Supabase Storage URL was passed
+  const storageUrlMatch = candidate.match(/\/storage\/v1\/object\/(?:public|sign|authenticated)\/offer_letters\/([^?#]+)/i);
+  if (storageUrlMatch?.[1]) {
+    candidate = storageUrlMatch[1];
+  } else {
+    candidate = candidate.split('?')[0].split('#')[0];
+  }
+
+  try {
+    candidate = decodeURIComponent(candidate);
+  } catch {
+    // Keep original string if malformed percent-encoding
+  }
+
+  candidate = candidate.replace(/^\/+/, '').replace(/\/{2,}/g, '/');
+  if (candidate.startsWith('offer_letters/')) {
+    candidate = candidate.slice('offer_letters/'.length);
+  }
+
+  const segments = candidate.split('/');
+  const hasTraversal = segments.some((seg) => !seg || seg === '.' || seg === '..');
+  if (hasTraversal || !candidate.startsWith(`${companyId}/`)) {
+    throw new Error('Forbidden: Storage file path does not belong to this company');
+  }
+
+  return candidate;
+}
+
 Deno.serve(async (req) => {
   const corsHeaders = getCorsHeaders(req);
 
@@ -146,6 +190,12 @@ Deno.serve(async (req) => {
         .replace(/data:image\/png;base64,[A-Za-z0-9+/=]{190000,}/g, '/templates/offer-letterhead-parttime.png')
       : html_content;
 
+    const cleanPdfPath = String(pdf_path || '').trim();
+    const isGoogleDrivePath = cleanPdfPath.startsWith('gdrive:') || cleanPdfPath.includes('drive.google.com');
+    const canonicalPdfPath = isGoogleDrivePath
+      ? cleanPdfPath
+      : normalizeOfferStoragePath(cleanPdfPath, company_id);
+
     const { data: savedOffer, error: saveError } = await supabaseClient
       .from('candidate_offers')
       .insert({
@@ -158,7 +208,7 @@ Deno.serve(async (req) => {
         payout: offer_data?.payout,
         custom_variable_values: offer_data?.custom_variable_values || {},
         html_content: cleanedHtml,
-        pdf_url: pdf_path,
+        pdf_url: canonicalPdfPath,
         is_predefined_html: is_predefined_html || false
       })
       .select()
@@ -170,13 +220,13 @@ Deno.serve(async (req) => {
 
     // 4. Download PDF from Storage to attach
     let pdfBuffer: ArrayBuffer;
-    const cleanPdfPath = String(pdf_path || '').trim();
 
-    if (cleanPdfPath.startsWith('gdrive:') || cleanPdfPath.includes('drive.google.com')) {
+    if (isGoogleDrivePath) {
       // Extract Google Drive File ID
-      const driveMatch = cleanPdfPath.startsWith('gdrive:')
-        ? cleanPdfPath.replace('gdrive:', '').trim()
-        : (cleanPdfPath.match(/\/file\/d\/([a-zA-Z0-9_-]+)/)?.[1] || cleanPdfPath);
+      const driveMatch = extractGoogleDriveFileId(cleanPdfPath);
+      if (!driveMatch) {
+        throw new Error('Invalid Google Drive file path: could not extract file ID');
+      }
 
       console.log(`Downloading PDF from Google Drive: ${driveMatch}`);
       // Fetch company storage integration to get access token (and refresh if expired)
@@ -216,28 +266,27 @@ Deno.serve(async (req) => {
         }
       }
 
+      if (!token) {
+        throw new Error('Google Drive access token is missing or expired. Please reconnect Google Drive in Storage Settings.');
+      }
+
       const driveRes = await fetch(`https://www.googleapis.com/drive/v3/files/${driveMatch}?alt=media`, {
         headers: { Authorization: `Bearer ${token}` },
       });
 
       if (!driveRes.ok) {
-        throw new Error(`Failed to download offer letter PDF from Google Drive: ${driveRes.statusText}`);
+        throw new Error(`Failed to download offer letter PDF from Google Drive (${driveRes.status}): ${driveRes.statusText}`);
       }
       pdfBuffer = await driveRes.arrayBuffer();
     } else {
-      // Security Guard: Enforce strict tenant path boundary to prevent cross-tenant exfiltration
-      if (!cleanPdfPath.startsWith(`${company_id}/`) || cleanPdfPath.includes('..')) {
-        throw new Error('Forbidden: Storage file path does not belong to this company');
-      }
-
-      console.log(`Downloading PDF from offer_letters bucket: ${cleanPdfPath}`);
+      console.log(`Downloading PDF from offer_letters bucket: ${canonicalPdfPath}`);
       const { data: pdfBlob, error: downloadError } = await supabaseClient
         .storage
         .from('offer_letters')
-        .download(cleanPdfPath);
+        .download(canonicalPdfPath);
 
       if (downloadError || !pdfBlob) {
-        throw new Error(`Failed to download PDF attachment: ${downloadError?.message}`);
+        throw new Error(`Failed to download PDF attachment: ${downloadError?.message || 'File path does not exist in storage'}`);
       }
       pdfBuffer = await pdfBlob.arrayBuffer();
     }

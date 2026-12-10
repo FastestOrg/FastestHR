@@ -330,6 +330,11 @@ export function CandidateActions({
           compensationStructure: (companyInfo as any)?.compensation_structure || null
         });
 
+        if (!pdfPath) {
+          toast.error('Failed to send offer letter: Offer PDF path was not generated.');
+          return;
+        }
+
         toast.info('Sending offer letter email with attachment...');
         
         const appUrl = (window.location.origin.includes('localhost') || window.location.origin.includes('127.0.0.1'))

@@ -112,6 +112,25 @@ export function InviteHRUserDialog({
             manager_id: formData.managerId || null 
           })
           .eq('id', selectedEmployee.user_id);
+        // First attempt using secure RPC function to bypass REST RLS recursion
+        const { error: rpcErr } = await (supabase.rpc as any)('assign_recruitment_team_role', {
+          p_user_id: selectedEmployee.user_id,
+          p_role: formData.role,
+          p_manager_id: formData.managerId || null,
+        });
+
+        if (rpcErr) {
+          // Fall back to direct profile update
+          const { error: updateErr } = await supabase
+            .from('profiles')
+            .update({ 
+              platform_role: formData.role, 
+              manager_id: formData.managerId || null 
+            })
+            .eq('id', selectedEmployee.user_id);
+          
+          if (updateErr) throw updateErr;
+        }
         
         if (updateErr) throw updateErr;
         return { existing: true, email };

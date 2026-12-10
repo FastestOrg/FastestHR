@@ -299,7 +299,15 @@ export async function uploadDocumentToStorage(options: UploadStorageOptions): Pr
   }
 
   // ─── 2. ROUTE TO SUPABASE STORAGE ─────────────────────────────────────────
-  const targetPath = customPath || `${companyId}/${category}/${Date.now()}_${fileName}`;
+  const rawPath = customPath || `${companyId}/${category}/${Date.now()}_${fileName}`;
+  const normalizedPath = rawPath
+    .trim()
+    .replace(/^\/+/, '')
+    .replace(/\/{2,}/g, '/');
+  const targetPath = normalizedPath.startsWith(`${bucket}/`)
+    ? normalizedPath.slice(bucket.length + 1)
+    : normalizedPath;
+
   const { data, error } = await supabase.storage
     .from(bucket)
     .upload(targetPath, file, {
@@ -311,12 +319,13 @@ export async function uploadDocumentToStorage(options: UploadStorageOptions): Pr
     throw new Error(`Failed to upload file to Supabase storage: ${error.message}`);
   }
 
-  const { data: { publicUrl } } = supabase.storage.from(bucket).getPublicUrl(data.path);
+  const storedPath = data?.path || targetPath;
+  const { data: { publicUrl } } = supabase.storage.from(bucket).getPublicUrl(storedPath);
   const fileSize = file instanceof Blob ? file.size : 0;
 
   return {
     provider: 'supabase',
-    path: data.path,
+    path: storedPath,
     publicUrl,
     size: fileSize,
   };

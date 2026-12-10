@@ -429,14 +429,21 @@ async function generateAndUploadPDF(
     ? 'offer_letters' 
     : (bucketName === 'senddesk-documents' ? 'senddesk' : 'documents');
 
+  const safePrefix = fileNamePrefix
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '') || 'Document';
+  const timestamp = Date.now();
+  const safeFileName = `${safePrefix}_${timestamp}.pdf`;
+
   const uploadResult = await uploadDocumentToStorage({
     companyId,
     file: pdfBlob,
-    fileName: `${fileNamePrefix}_${Date.now()}.pdf`,
+    fileName: safeFileName,
     contentType: 'application/pdf',
     bucket: bucketName,
     category: category as any,
-    customPath: `${companyId}/${fileNamePrefix}_${Date.now()}.pdf`,
+    customPath: `${companyId}/${safeFileName}`,
   });
 
   return { pdfPath: uploadResult.path, manipulatedHtml };

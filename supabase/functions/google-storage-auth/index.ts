@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
     // ACTION 1: Exchange Auth Code for Permanent Refresh Token + Access Token
     // ─────────────────────────────────────────────────────────────────────────
     if (action === 'exchange_code') {
-      const isCompanyAdmin = ['admin', 'owner', 'super_admin'].includes(caller.profile.platform_role) || isSuperAdmin;
+      const isCompanyAdmin = ['admin', 'company_admin', 'owner', 'super_admin'].includes(caller.profile.platform_role) || isSuperAdmin;
       if (!isCompanyAdmin) {
         return new Response(
           JSON.stringify({ success: false, error: 'Forbidden: Only company administrators can connect Google Drive storage' }),
