@@ -534,6 +534,10 @@ function ComposeEmailDialog({ isOpen, onClose, document }: { isOpen: boolean; on
         .map(line => line.trim() === '' ? '<br/>' : `<p style="margin:0 0 8px 0">${line}</p>`)
         .join('\n');
 
+      const attachmentFilename = document?.name
+        ? `${document.name.replace(/[<>:"/\\|?*]+/g, '').trim() || 'Document'}.pdf`
+        : 'Document.pdf';
+
       const { data, error } = await supabase.functions.invoke('send-document', {
         body: {
           company_id: profile!.company_id,
@@ -543,6 +547,7 @@ function ComposeEmailDialog({ isOpen, onClose, document }: { isOpen: boolean; on
             employee_id: document?.employee_id || null,
             document_id: document?.id || null,
             pdf_path: document?.pdf_url || (document?.id ? `${profile!.company_id}/${document.id}.pdf` : undefined),
+            filename: attachmentFilename,
           }],
           subject,
           body_html: `<div style="font-family: sans-serif; line-height: 1.6;">${bodyAsHtml}</div>`,
@@ -553,6 +558,9 @@ function ComposeEmailDialog({ isOpen, onClose, document }: { isOpen: boolean; on
 
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
+      if (data?.results?.[0]?.status === 'failed') {
+        throw new Error(data.results[0].error || 'Failed to send email');
+      }
 
       // Update document status
       if (document) {
