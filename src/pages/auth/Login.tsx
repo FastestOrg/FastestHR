@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { AuthLayout } from '@/components/layout/AuthLayout';
+import { Capacitor } from '@capacitor/core';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthStore } from '@/store/auth-store';
 import { toast } from 'sonner';
@@ -60,7 +61,9 @@ export default function Login() {
         type: 'signup',
         email: cleanEmail,
         options: {
-          emailRedirectTo: `${window.location.origin}/dashboard`,
+          emailRedirectTo: Capacitor.isNativePlatform()
+            ? 'https://fastesthr.com/dashboard'
+            : `${window.location.origin}/dashboard`,
         },
       });
 

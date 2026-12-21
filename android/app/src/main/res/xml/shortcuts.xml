@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="clock_in"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_attendance_short"
+        android:shortcutLongLabel="@string/shortcut_attendance_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="com.fastesthr://attendance"
+            android:targetPackage="com.fastesthr"
+            android:targetClass="com.fastesthr.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="apply_leave"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_leave_short"
+        android:shortcutLongLabel="@string/shortcut_leave_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="com.fastesthr://leave/apply"
+            android:targetPackage="com.fastesthr"
+            android:targetClass="com.fastesthr.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="virtual_id"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_id_short"
+        android:shortcutLongLabel="@string/shortcut_id_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="com.fastesthr://id-card"
+            android:targetPackage="com.fastesthr"
+            android:targetClass="com.fastesthr.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="team_chats"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_chats_short"
+        android:shortcutLongLabel="@string/shortcut_chats_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="com.fastesthr://chats"
+            android:targetPackage="com.fastesthr"
+            android:targetClass="com.fastesthr.MainActivity" />
+    </shortcut>
+</shortcuts>

@@ -1,6 +1,8 @@
 import { useEffect, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
 import { BrowserRouter, Route, Routes, Navigate } from 'react-router-dom';
 import posthog from 'posthog-js';
 import { PostHogProvider, PostHogErrorBoundary } from '@posthog/react';
@@ -18,6 +20,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { ProtectedRoute, type PlatformRole } from '@/components/layout/ProtectedRoute';
 import { PublicRoute } from '@/components/layout/PublicRoute';
 import { MobileSplash } from '@/components/layout/MobileSplash';
+import { NativeAppBridge } from '@/components/layout/NativeAppBridge';
 
 // Public & Marketing Pages (lazy loaded)
 const Landing = lazy(() => import('@/pages/Landing'));
@@ -108,6 +111,11 @@ const RecruitmentTeam = lazy(() => import('@/pages/recruitment/RecruitmentTeam')
 const RecruitmentAnalytics = lazy(() => import('@/pages/recruitment/RecruitmentAnalytics').then(m => ({ default: m.RecruitmentAnalytics })));
 const OfferTemplateList = lazy(() => import('@/components/recruitment/OfferTemplateEditor').then(m => ({ default: m.OfferTemplateList })));
 
+const queryPersister = createSyncStoragePersister({
+  storage: typeof window !== 'undefined' ? window.localStorage : undefined,
+  key: 'fastesthr_rq_cache',
+});
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -189,6 +197,7 @@ function AppRoutes() {
 
   return (
     <>
+      <NativeAppBridge />
       <AnimatePresence>
         {!initialized && <MobileSplash />}
       </AnimatePresence>
@@ -323,7 +332,17 @@ const App = () => (
       </div>
     }>
       <HelmetProvider>
-        <QueryClientProvider client={queryClient}>
+        <PersistQueryClientProvider
+          client={queryClient}
+          persistOptions={{
+            persister: queryPersister,
+            maxAge: 24 * 60 * 60 * 1000,
+            buster: 'v1',
+            dehydrateOptions: {
+              shouldDehydrateQuery: (query) => query.state.status === 'success',
+            },
+          }}
+        >
           <TooltipProvider>
             <Toaster />
             <Sonner />
@@ -333,7 +352,7 @@ const App = () => (
               </BYOSProvider>
             </BrowserRouter>
           </TooltipProvider>
-        </QueryClientProvider>
+        </PersistQueryClientProvider>
       </HelmetProvider>
     </PostHogErrorBoundary>
   </PostHogProvider>

@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { saveOrShareBlob } from '@/lib/native-share';
 import {
   uploadFileToGoogleDrive,
   downloadFileFromGoogleDrive,
@@ -385,14 +386,7 @@ export async function downloadDocument(
     if (accessToken) {
       try {
         const blob = await downloadFileFromGoogleDrive(accessToken, fileId);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        await saveOrShareBlob(blob, fileName, fileName);
         return;
       } catch (err: any) {
         if (companyId && (err?.message?.includes('401') || err?.message?.includes('auth') || err?.message?.includes('token'))) {
@@ -400,14 +394,7 @@ export async function downloadDocument(
           if (freshToken) {
             try {
               const blob = await downloadFileFromGoogleDrive(freshToken, fileId);
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = fileName;
-              document.body.appendChild(a);
-              a.click();
-              document.body.removeChild(a);
-              URL.revokeObjectURL(url);
+              await saveOrShareBlob(blob, fileName, fileName);
               return;
             } catch (retryErr) {
               console.warn('Retry download failed after refresh:', retryErr);
@@ -439,14 +426,7 @@ export async function downloadDocument(
     throw new Error(`Failed to download file from Supabase: ${error?.message || 'Unknown error'}`);
   }
 
-  const url = URL.createObjectURL(data);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  await saveOrShareBlob(data, fileName, fileName);
 }
 
 /**

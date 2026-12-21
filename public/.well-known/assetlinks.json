@@ -1,0 +1,16 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.fastesthr",
+      "sha256_cert_fingerprints": [
+        "9B:E8:C9:F0:62:57:04:BE:26:E4:B9:20:77:54:4B:73:69:5D:09:BA:6C:EF:BA:FD:9D:18:DA:1B:E4:B6:FA:8C",
+        "86:F5:AB:5D:59:CB:43:12:99:82:A7:2B:C5:E1:73:6B:24:36:95:59:20:7D:C8:13:B1:35:8D:B8:4C:6E:25:62"
+      ]
+    }
+  }
+]

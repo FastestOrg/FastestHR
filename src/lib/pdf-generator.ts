@@ -1,5 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 import { uploadDocumentToStorage, downloadDocument } from '@/lib/storage-provider';
+import { saveOrShareBlob } from '@/lib/native-share';
 
 // Lazy dynamic loader for html2pdf to prevent bundling heavy PDF libraries in the main chunk
 export async function getHtml2Pdf(): Promise<any> {
@@ -10,14 +11,16 @@ export async function getHtml2Pdf(): Promise<any> {
 
 export async function exportElementToPdf(element: HTMLElement, filename: string): Promise<void> {
   const html2pdf = await getHtml2Pdf();
+  const safeFilename = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
   const opt = {
     margin: [10, 10, 10, 10] as [number, number, number, number],
-    filename: filename.endsWith('.pdf') ? filename : `${filename}.pdf`,
+    filename: safeFilename,
     image: { type: 'jpeg' as const, quality: 0.98 },
     html2canvas: { scale: 2, useCORS: true },
     jsPDF: { unit: 'mm' as const, format: 'a4' as const, orientation: 'portrait' as const },
   };
-  await html2pdf().set(opt).from(element).save();
+  const blob: Blob = await html2pdf().set(opt).from(element).output('blob');
+  await saveOrShareBlob(blob, safeFilename, safeFilename);
 }
 
 // Global serialized queue for DOM-heavy PDF operations to prevent concurrent reflows and flicker
@@ -942,16 +945,10 @@ export async function generateAndDownloadPayslipPDF(params: GeneratePayslipPDFPa
       await downloadDocument(uploadResult.path, downloadName, 'payslips', slip.company_id);
     }
   } else {
-    // Fallback: trigger standard browser download if no DB record matches
+    // Fallback: save/share directly if no DB record matches
     if (!skipDownload) {
-      const url = URL.createObjectURL(pdfBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Payslip_${employeeName.replace(/\s+/g, '_')}_${periodStart}_to_${periodEnd}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      const downloadName = `Payslip_${employeeName.replace(/\s+/g, '_')}_${periodStart}_to_${periodEnd}.pdf`;
+      await saveOrShareBlob(pdfBlob, downloadName, 'Payslip PDF');
     }
   }
 }

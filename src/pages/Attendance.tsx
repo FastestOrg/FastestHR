@@ -12,6 +12,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { Capacitor } from '@capacitor/core';
+import { Geolocation as CapGeolocation } from '@capacitor/geolocation';
+import { Haptics, NotificationType } from '@capacitor/haptics';
+import { verifyBiometricIfAvailable } from '@/lib/native-biometrics';
 import {
   queueAttendancePunch,
   subscribeToQueueChanges,
@@ -219,6 +223,41 @@ export default function Attendance() {
   };
 
   const getResilientPosition = async (): Promise<GeolocationPosition> => {
+    if (Capacitor.isNativePlatform()) {
+      setGeoStatus('Checking native location permissions...');
+      try {
+        let perm = await CapGeolocation.checkPermissions();
+        if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
+          perm = await CapGeolocation.requestPermissions();
+        }
+        if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
+          throw new Error('Location permission was denied. Please enable Location access for FastestHR in Android Settings > Apps > FastestHR > Permissions.');
+        }
+
+        setGeoStatus('Locating (Native GPS)...');
+        try {
+          const pos = await CapGeolocation.getCurrentPosition({
+            enableHighAccuracy: true,
+            timeout: 8000,
+            maximumAge: 0,
+          });
+          return pos as unknown as GeolocationPosition;
+        } catch {
+          setGeoStatus('Locating (Network/Cell Fallback)...');
+          const pos = await CapGeolocation.getCurrentPosition({
+            enableHighAccuracy: false,
+            timeout: 10000,
+            maximumAge: 10000,
+          });
+          return pos as unknown as GeolocationPosition;
+        }
+      } catch (nativeErr: any) {
+        throw new Error(
+          nativeErr?.message || 'Unable to acquire device location. Please ensure GPS is turned on in Android Quick Settings.'
+        );
+      }
+    }
+
     if (!navigator.geolocation) {
       throw new Error('Geolocation is not supported by your browser. Office attendance requires location verification.');
     }
@@ -668,6 +707,11 @@ export default function Attendance() {
       if (!employee) throw new Error('Employee record not found');
       if (todayRecord?.clock_in) throw new Error('Already clocked in today');
 
+      const bio = await verifyBiometricIfAvailable('Verify your identity to clock in');
+      if (!bio.verified) {
+        throw new Error(bio.error || 'Biometric verification cancelled');
+      }
+
       const clockInTime = new Date();
 
       if (!navigator.onLine) {
@@ -895,6 +939,9 @@ export default function Attendance() {
       if (isLate) toast.warning(`You clocked in late. Shift starts at ${shiftStartStr.substring(0, 5)}.`);
     },
     onSuccess: () => {
+      if (Capacitor.isNativePlatform()) {
+        void Haptics.notification({ type: NotificationType.Success }).catch(() => {});
+      }
       setGeoStatus(null);
       setShowGpsTroubleshooting(false);
       setShowRegularizePromptToday(false);
@@ -903,6 +950,9 @@ export default function Attendance() {
       toast.success(`Clocked in (${workType})`);
     },
     onError: (err: any) => {
+      if (Capacitor.isNativePlatform()) {
+        void Haptics.notification({ type: NotificationType.Error }).catch(() => {});
+      }
       setGeoStatus(null);
       if (err?.message && (err.message.includes('Location') || err.message.includes('GPS') || err.message.includes('locate') || err.message.includes('position') || err.message.includes('permission') || err.message.includes('verification'))) {
         setShowGpsTroubleshooting(true);
@@ -916,6 +966,11 @@ export default function Attendance() {
     mutationFn: async () => {
       if (!todayRecord?.id) throw new Error('No active clock-in record found');
       if (todayRecord.clock_out) throw new Error('Already clocked out');
+
+      const bio = await verifyBiometricIfAvailable('Verify your identity to clock out');
+      if (!bio.verified) {
+        throw new Error(bio.error || 'Biometric verification cancelled');
+      }
 
       const clockOutTime = new Date();
       const clockInTime = new Date(todayRecord.clock_in);
@@ -1163,6 +1218,9 @@ export default function Attendance() {
       }
     },
     onError: (err: any) => {
+      if (Capacitor.isNativePlatform()) {
+        void Haptics.notification({ type: NotificationType.Error }).catch(() => {});
+      }
       setGeoStatus(null);
       if (err?.message && (err.message.includes('Location') || err.message.includes('GPS') || err.message.includes('locate') || err.message.includes('position') || err.message.includes('permission') || err.message.includes('verification'))) {
         setShowGpsTroubleshooting(true);
@@ -1506,12 +1564,25 @@ export default function Attendance() {
             <CardContent className="text-xs space-y-2 text-muted-foreground">
               <p>If FastestHR is having trouble acquiring your exact coordinates, try the following steps:</p>
               <ul className="list-disc pl-4 space-y-1.5">
-                <li>
-                  <strong className="text-foreground">Enable Browser Permission:</strong> Click the settings/lock icon next to the URL bar and ensure <strong>Location Access</strong> is set to <strong>Allow</strong>.
-                </li>
-                <li>
-                  <strong className="text-foreground">Enable Device Location:</strong> Go to your OS settings (Windows: Settings &gt; Privacy &gt; Location) and ensure location services are enabled for your browser.
-                </li>
+                {Capacitor.isNativePlatform() ? (
+                  <>
+                    <li>
+                      <strong className="text-foreground">Enable App Permission:</strong> Open Android <strong>Settings &gt; Apps &gt; FastestHR &gt; Permissions &gt; Location</strong> and select <strong>Allow only while using the app</strong>.
+                    </li>
+                    <li>
+                      <strong className="text-foreground">Turn On Precise Location:</strong> Ensure <strong>Use precise location</strong> and device <strong>Location / GPS</strong> are toggled on in Quick Settings.
+                    </li>
+                  </>
+                ) : (
+                  <>
+                    <li>
+                      <strong className="text-foreground">Enable Browser Permission:</strong> Click the settings/lock icon next to the URL bar and ensure <strong>Location Access</strong> is set to <strong>Allow</strong>.
+                    </li>
+                    <li>
+                      <strong className="text-foreground">Enable Device Location:</strong> Go to your OS settings (Windows: Settings &gt; Privacy &gt; Location) and ensure location services are enabled for your browser.
+                    </li>
+                  </>
+                )}
                 <li>
                   <strong className="text-foreground">Weak Signal Fallback:</strong> Indoors or thick walls can block physical GPS. Moving closer to a window or switching to Wi-Fi can help the system resolve your location.
                 </li>

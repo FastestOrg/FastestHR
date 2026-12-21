@@ -4,4 +4,13 @@
     <string name="title_activity_main">FastestHR</string>
     <string name="package_name">com.fastesthr</string>
     <string name="custom_url_scheme">com.fastesthr</string>
+    <string name="shortcut_attendance_short">Clock In/Out</string>
+    <string name="shortcut_attendance_long">Clock In or Out</string>
+    <string name="shortcut_leave_short">Apply Leave</string>
+    <string name="shortcut_leave_long">Request Time Off</string>
+    <string name="shortcut_id_short">ID Card</string>
+    <string name="shortcut_id_long">Virtual ID Card</string>
+    <string name="shortcut_chats_short">Team Chats</string>
+    <string name="shortcut_chats_long">Open Team Chats</string>
+    <string name="asset_statements">[{"include": "https://fastesthr.com/.well-known/assetlinks.json"}]</string>
 </resources>

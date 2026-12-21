@@ -51,7 +51,7 @@ export function Topbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-border bg-background/60 backdrop-blur-md px-4">
+      <header className="sticky top-0 z-30 flex min-h-14 items-center gap-4 border-b border-border bg-background/60 backdrop-blur-md px-4 pt-[env(safe-area-inset-top,0px)]">
         <SidebarTrigger className="-ml-1" />
 
         {/* Breadcrumbs */}

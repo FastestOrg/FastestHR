@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { useScrollDirection } from '@/hooks/use-scroll-direction';
 import { useSidebar } from '@/components/ui/sidebar';
+import { Capacitor } from '@capacitor/core';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
 interface NavItem {
   icon: React.ElementType;
@@ -47,6 +49,10 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 function triggerHaptic() {
+  if (Capacitor.isNativePlatform()) {
+    void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+    return;
+  }
   if ('vibrate' in navigator) {
     navigator.vibrate(8);
   }

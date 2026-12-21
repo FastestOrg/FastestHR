@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { substituteVariables } from '@/lib/template-utils';
 import { exportElementToPdf } from '@/lib/pdf-generator';
+import { shareLinkOrCopy } from '@/lib/native-share';
 
 export default function VirtualIDCard() {
   const { profile } = useAuthStore();
@@ -173,9 +174,19 @@ export default function VirtualIDCard() {
           <p className="text-muted-foreground mt-1">View, share and manage your official digital identity.</p>
         </div>
         <div className="flex items-center gap-3">
-          <Button variant="outline" className="gap-2" onClick={() => {
-            navigator.clipboard.writeText(shareUrl);
-            toast.success('Sharing link copied to clipboard');
+          <Button variant="outline" className="gap-2" onClick={async () => {
+            try {
+              const result = await shareLinkOrCopy(
+                shareUrl,
+                'FastestHR Virtual ID Card',
+                'Verify my official employee ID card on FastestHR'
+              );
+              if (result === 'copied') {
+                toast.success('Sharing link copied to clipboard');
+              }
+            } catch {
+              toast.error('Failed to share ID card link');
+            }
           }}>
             <Share2 className="h-4 w-4" /> Share Card
           </Button>
