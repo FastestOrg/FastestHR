@@ -61,7 +61,9 @@ jobs:
 
       - name: Build & Publish AAB to Google Play
         working-directory: android
-        run: ./gradlew publishReleaseBundle -PplayTrack=${{ inputs.track }}
+        run: |
+          chmod +x gradlew
+          ./gradlew publishReleaseBundle -PplayTrack=${{ inputs.track }}
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4
